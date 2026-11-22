@@ -208,6 +208,8 @@ void Renderer::paintTriangle(const Vertex& v0, const Vertex& v1, const Vertex& v
 		swap(order[0], order[1]);
 	int  top = order[0], middle = order[1], bottom = order[2];
 	Vec3 weights[3] = { Vec3(1, 0, 0), Vec3(0, 1, 0), Vec3(0, 0, 1) };
+	// Barycentric weights are affine: their X gradient is constant over the triangle.
+	Vec3 step = Vec3(p[1].y - p[2].y, p[2].y - p[0].y, p[0].y - p[1].y) * (-1.f / a);
 
 	float zz[3] = { ndc[0].z, ndc[1].z, ndc[2].z };
 	float iz[3] = { -1 / vertices[0].z, -1 / vertices[1].z, -1 / vertices[2].z };
@@ -223,7 +225,7 @@ void Renderer::paintTriangle(const Vertex& v0, const Vertex& v1, const Vertex& v
 	const auto& texture = _material->texture;
 
 	// Each half uses the top-to-bottom edge and one of the two short edges.
-	// Half-open spans include top/left pixel centers and exclude bottom/right.
+	// Half-open spans exclude top/left pixel centers and include bottom/right.
 	auto paintHalf = [&](int start, int end) {
 		float dy = p[end].y - p[start].y;
 		if (dy <= 0)
@@ -238,31 +240,24 @@ void Renderer::paintTriangle(const Vertex& v0, const Vertex& v1, const Vertex& v
 		int   l2 = lr ? bottom : end;
 		int   r1 = lr ? start : top;
 		int   r2 = lr ? end : bottom;
-		float dyl = lr ? longDy : dy;
-		float dyr = lr ? dy : longDy;
+		float idyl = 1.f / (lr ? longDy : dy);
+		float idyr = 1.f / (lr ? dy : longDy);
 		float y = firstRow + 0.5f;
-		float dxl = (p[l2].x - p[l1].x);
-		float dxr = (p[r2].x - p[r1].x);
-		Vec3  dweightsl = (weights[l2] - weights[l1]);
-		Vec3  dweightsr = (weights[r2] - weights[r1]);
-		for (int i = firstRow; i < lastRow; ++i, y++)
+		float dxl = (p[l2].x - p[l1].x) * idyl;
+		float dxr = (p[r2].x - p[r1].x) * idyr;
+		Vec3  dweightsl = (weights[l2] - weights[l1]) * idyl;
+		float left = p[l1].x + (y - p[l1].y) * dxl;
+		float right = p[r1].x + (y - p[r1].y) * dxr;
+		Vec3  leftWeights = weights[l1] + (y - p[l1].y) * dweightsl;
+		// Advance in the loop update so empty/clipped spans still step both edges.
+		for (int i = firstRow; i < lastRow; ++i, left += dxl, right += dxr, leftWeights += dweightsl)
 		{
-			float tl = (y - p[l1].y) / dyl;
-			float tr = (y - p[r1].y) / dyr;
-			float left = p[l1].x + tl * dxl;
-			float right = p[r1].x + tr * dxr;
-			Vec3  leftWeights = weights[l1] + tl * dweightsl;
-			Vec3  rightWeights = weights[r1] + tr * dweightsr;
-
-			// if (right <= left)
-			//	continue;
-			//int firstCol = (int)ceil(clamp(left - 0.5f, 0.f, w));
-			//int lastCol = (int)ceil(clamp(right - 0.5f, 0.f, w));
+			if (right <= left)
+				continue;
 			int firstCol = (int)(clamp(left + 0.5f, 0.f, w));
 			int lastCol = (int)(clamp(right + 0.5f, 0.f, w));
 			if (firstCol >= lastCol)
 				continue;
-			Vec3 step = (rightWeights - leftWeights) * (1.f / (right - left));
 			Vec3 pixelWeights = leftWeights + (firstCol + 0.5f - left) * step;
 			for (int j = firstCol; j < lastCol; j++, pixelWeights += step)
 			{
