@@ -51,7 +51,7 @@ int main(int argc, char* argv[])
 	float fov = deg2rad(35.f);
 	float yaw = deg2rad(float(args["yaw"] | 0));
 	float tilt = deg2rad(float(args["tilt"] | 20));
-	Vec3 bg = args["bgcolor"].split(',').resize(3).with<float>().ptr();
+	Vec3 bg = Vec3(args["bgcolor"].split(',').resize(3).with<float>().ptr());
 
 	bg /= 255;
 	
