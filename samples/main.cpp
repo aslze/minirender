@@ -52,6 +52,7 @@ int main(int argc, char* argv[])
 	float yaw = deg2rad(float(args["yaw"] | 0));
 	float tilt = deg2rad(float(args["tilt"] | 20));
 	Vec3 bg = Vec3(args["bgcolor"].split(',').resize(3).with<float>().ptr());
+	Vec3 center = Vec3(args["c"].split(',').resize(3).with<float>().ptr());
 
 	bg /= 255;
 	
@@ -115,13 +116,15 @@ int main(int argc, char* argv[])
 	auto box = scene->getBbox();
 
 	auto size = box.size();
-	auto center = box.center();
 
-	if (fit)
+	if (fit || center.norm()>0)
 	{
 		float dh = max(size.x, size.y) / (2 * tan(fov * sizew / sizeh / 2));
 		float dv = size.z / (2 * tan(fov / 2));
-		d = 1.55f * max(dh, dv);
+		if (center.norm() == 0)
+			center = box.center();
+		if (fit)
+			d = 1.55f * max(dh, dv);
 		scene->transform = Matrix4::translate(-center) * scene->transform;
 	}
 
