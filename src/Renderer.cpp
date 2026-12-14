@@ -218,11 +218,18 @@ void Renderer::paintTriangle(const Vertex& v0, const Vertex& v1, const Vertex& v
 	bool hasspecular = _material->shininess != 0;
 	bool hastexture = _texturing && _material->texture.rows() > 0;
 
-	Vec3   color = _material->diffuse;
+	Vec3        color = _material->diffuse;
 	Vec3        emissive = _material->emissive;
 	auto        mspecular = _material->specular;
 	auto        shininess = _material->shininess;
 	const auto& texture = _material->texture;
+
+	// The middle vertex determines which side the long edge occupies in both halves.
+	Vec2  longEdge = p[bottom] - p[top];
+	bool  longIsLeft = (longEdge ^ (p[middle] - p[top])) < 0;
+	float invLongDy = 1.f / longEdge.y;
+	float longDx = longEdge.x * invLongDy;
+	Vec3  longDweights = longIsLeft ? (weights[bottom] - weights[top]) * invLongDy : Vec3(0, 0, 0);
 
 	// Each half uses the top-to-bottom edge and one of the two short edges.
 	// Half-open spans exclude top/left pixel centers and include bottom/right.
@@ -230,22 +237,18 @@ void Renderer::paintTriangle(const Vertex& v0, const Vertex& v1, const Vertex& v
 		float dy = p[end].y - p[start].y;
 		if (dy <= 0)
 			return; // Flat tops/bottoms have no horizontal edge to walk.
-		int   firstRow = (int)(clamp(p[start].y + 0.5f, 0.f, h));
-		int   lastRow = (int)(clamp(p[end].y + 0.5f, 0.f, h));
-		float longDy = p[bottom].y - p[top].y;
-		float ym = (p[start].y + p[end].y) / 2;
-		bool  lr = (p[top].x + (ym - p[top].y) / longDy * (p[bottom].x - p[top].x) <=
-                   p[start].x + (ym - p[start].y) / dy * (p[end].x - p[start].x));
-		int   l1 = lr ? top : start;
-		int   l2 = lr ? bottom : end;
-		int   r1 = lr ? start : top;
-		int   r2 = lr ? end : bottom;
-		float idyl = 1.f / (lr ? longDy : dy);
-		float idyr = 1.f / (lr ? dy : longDy);
+		int firstRow = (int)(clamp(p[start].y + 0.5f, 0.f, h));
+		int lastRow = (int)(clamp(p[end].y + 0.5f, 0.f, h));
+		if (firstRow >= lastRow)
+			return; // No visible pixel-center rows in this half.
+		float invShortDy = 1.f / dy;
+		float shortDx = (p[end].x - p[start].x) * invShortDy;
+		int   l1 = longIsLeft ? top : start;
+		int   r1 = longIsLeft ? start : top;
 		float y = firstRow + 0.5f;
-		float dxl = (p[l2].x - p[l1].x) * idyl;
-		float dxr = (p[r2].x - p[r1].x) * idyr;
-		Vec3  dweightsl = (weights[l2] - weights[l1]) * idyl;
+		float dxl = longIsLeft ? longDx : shortDx;
+		float dxr = longIsLeft ? shortDx : longDx;
+		Vec3  dweightsl = longIsLeft ? longDweights : (weights[end] - weights[start]) * invShortDy;
 		float left = p[l1].x + (y - p[l1].y) * dxl;
 		float right = p[r1].x + (y - p[r1].y) * dxr;
 		Vec3  leftWeights = weights[l1] + (y - p[l1].y) * dweightsl;
